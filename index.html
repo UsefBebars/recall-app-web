@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#0f172a"/>
+<link rel="manifest" href="./manifest.webmanifest"/><link rel="apple-touch-icon" href="./icon-192.png"/>
+<title>RECALL</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0f172a;color:#e2e8f0;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:76px}
+#boot{padding:40px 20px;text-align:center;color:#94a3b8}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 14px;letter-spacing:1px}h2{font-size:17px;margin:18px 0 8px;color:#cbd5e1}
+.card{background:#1e293b;border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{justify-content:space-between}
+button,select,input,textarea{font:inherit;color:#e2e8f0;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:10px 12px}
+textarea{width:100%;min-height:80px;resize:vertical}input{width:100%}
+button{cursor:pointer;background:#334155;border:0}button.p{background:#6366f1;color:#fff;font-weight:600}
+button.g{background:#16a34a}button.r{background:#dc2626}button.o{background:#d97706}button.b{background:#2563eb}
+button:disabled{opacity:.4}
+.big{font-size:34px;font-weight:700}.mut{color:#94a3b8;font-size:14px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#111827;border-top:1px solid #1f2937;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border-radius:0;background:none;padding:14px 4px;font-size:13px;color:#94a3b8}nav button.on{color:#fff;border-top:2px solid #6366f1}
+.q{font-size:20px;white-space:pre-wrap;min-height:70px}.ans{white-space:pre-wrap;border-top:1px dashed #475569;margin-top:10px;padding-top:10px}
+.bar{display:flex;gap:6px;align-items:flex-end;height:60px}.bar div{flex:1;background:#6366f1;border-radius:4px 4px 0 0;min-height:2px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#334155;margin-right:4px}
+.warn{background:#78350f;color:#fde68a;padding:8px 12px;border-radius:10px;margin-bottom:10px;font-size:14px}
+.timer{font-size:64px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:8px 0}
+.list>div{padding:10px 0;border-bottom:1px solid #334155}.list>div:last-child{border:0}
+.prog{height:8px;background:#334155;border-radius:9px;overflow:hidden}.prog i{display:block;height:100%;background:#22c55e}
+</style></head><body>
+<div id="boot">Starting RECALL...</div>
+<script>
+(function(){
+var boot=document.getElementById('boot');
+window.onerror=function(m){boot.style.display='block';boot.textContent='Error: '+m};
+var store=null,mem={},blocked=false;
+try{localStorage.setItem('_t','1');localStorage.removeItem('_t');store=localStorage}catch(e){blocked=true}
+var KEY='recall_v1';
+var S={subjects:[],exams:[],cards:[],sessions:[],focusMin:25,xp:0,log:{},goal:20,seeded:0};
+try{var raw=store?store.getItem(KEY):null;if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
+function seed(){if(S.seeded||S.subjects.length)return;S.seeded=1;
+ var names=['Languages','University','Career (Data)','Book Quotes'],ids=names.map(function(n){var i=uid();S.subjects.push({id:i,name:n});return i});
+ [[0,'Hello (Spanish)','Hola'],[0,'Thank you (German)','Danke'],[1,'What does a process need to run? (OS)','CPU time, memory, and a place in the scheduler queue'],[2,'What is overfitting?','The model learns noise in the training data and does poorly on new data'],[2,'SQL: which clause filters groups after GROUP BY?','HAVING'],[3,'"We are what we repeatedly do." Who said it (as often credited)?','Will Durant, summarizing Aristotle']].forEach(function(c){S.cards.push({id:uid(),subj:ids[c[0]],q:c[1],a:c[2],ease:2.5,iv:0,reps:0,due:0})});save()}
+function lvl(x){return Math.floor(Math.sqrt(x/40))+1}
+function lvlStart(l){return (l-1)*(l-1)*40}
+function streak(){var n=Date.now(),k=0,i=S.log[dkey(n)]?0:1;while(S.log[dkey(n-i*DAY)]){k++;i++}return k+(S.log[dkey(n)]?0:0)}
+function save(){try{if(store)store.setItem(KEY,JSON.stringify(S));else mem[KEY]=1}catch(e){blocked=true}}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function mid(t){var d=new Date(t);d.setHours(0,0,0,0);return d.getTime()}
+var DAY=864e5;
+function dkey(t){var d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function subj(id){for(var i=0;i<S.subjects.length;i++)if(S.subjects[i].id==id)return S.subjects[i];return{name:'General'}}
+function due(){var n=Date.now();return S.cards.filter(function(c){return c.due<=n})}
+var tab='today',view=document.createElement('main'),nav=document.createElement('nav');
+var TABS=[['today','Today'],['review','Review'],['cards','Cards'],['focus','Focus'],['study','Study']];
+TABS.forEach(function(t){var b=document.createElement('button');b.textContent=t[1];b.dataset.t=t[0];b.onclick=function(){go(t[0])};nav.appendChild(b)});
+document.body.appendChild(view);document.body.appendChild(nav);boot.style.display='none';
+function go(t){tab=t;Array.prototype.forEach.call(nav.children,function(b){b.className=b.dataset.t==t?'on':''});render()}
+function warn(){return blocked?'<div class="warn">Your browser is blocking storage, so progress will be lost when you close this page. Open the link in Chrome itself, not inside WhatsApp.</div>':''}
+function $(id){return document.getElementById(id)}
+function opts(sel){return S.subjects.map(function(s){return'<option value="'+s.id+'"'+(s.id==sel?' selected':'')+'>'+esc(s.name)+'</option>'}).join('')}
+/* ---------- Today ---------- */
+function today(){
+ var d=due().length,L=lvl(S.xp),pg=(S.xp-lvlStart(L))/(lvlStart(L+1)-lvlStart(L))*100,td=S.log[dkey(Date.now())]||0,gp=Math.min(100,td/S.goal*100),stk=streak();
+ var gm='<div class="card"><div class="row sp"><div><div class="mut">Level</div><div class="big">'+L+'</div></div><div style="text-align:right"><div class="mut">XP</div><b>'+S.xp+'</b><div class="mut">Streak: '+stk+' day'+(stk==1?'':'s')+'</div></div></div><div class="prog" style="margin-top:8px"><i style="width:'+pg+'%;background:#6366f1"></i></div><div class="mut">'+(lvlStart(L+1)-S.xp)+' XP to level '+(L+1)+'</div>'+
+ '<div class="row sp" style="margin-top:10px"><span class="mut">Daily goal</span><b>'+td+' / '+S.goal+' cards</b></div><div class="prog"><i style="width:'+gp+'%"></i></div><div class="mut">Missing a day never costs XP. Just start again.</div></div>';
+ var n=Date.now(),tk=dkey(n),fm=0;
+ S.sessions.forEach(function(s){if(dkey(s.t)==tk)fm+=s.min});
+ var bars='',mx=1,days=[];
+ for(var i=6;i>=0;i--){var k=dkey(n-i*DAY),m=0;S.sessions.forEach(function(s){if(dkey(s.t)==k)m+=s.min});days.push(m);mx=Math.max(mx,m)}
+ days.forEach(function(m){bars+='<div title="'+m+' min" style="height:'+Math.round(m/mx*100)+'%"></div>'});
+ var ex=S.exams.filter(function(e){return e.date>=mid(n)}).sort(function(a,b){return a.date-b.date}).slice(0,4);
+ var exh=ex.length?ex.map(function(e){var dl=Math.round((e.date-mid(n))/DAY);return'<div class="row sp"><span>'+esc(e.name)+' <span class="tag">'+esc(subj(e.subj).name)+'</span></span><b>'+(dl==0?'Today':dl+' d')+'</b></div>'}).join(''):'<div class="mut">No exams yet. Add them in Study.</div>';
+ view.innerHTML=warn()+'<h1>RECALL</h1>'+gm+
+ '<div class="card"><div class="mut">Cards due now</div><div class="big">'+d+'</div><div class="mut">'+S.cards.length+' cards total</div><div style="margin-top:10px"><button class="p" id="go"'+(d?'':' disabled')+'>Start review</button></div></div>'+
+ '<div class="card"><div class="row sp"><span class="mut">Focus today</span><b>'+fm+' min</b></div><div class="bar" style="margin-top:8px">'+bars+'</div><div class="mut">Last 7 days</div></div>'+
+ '<div class="card"><h2 style="margin-top:0">Exams</h2>'+exh+'</div>'+
+ '<div class="card mut">Tip: close the book, then write the answer from memory before revealing it. The effort is what builds memory. Reviews give XP, focus sessions give 1 XP per minute.</div>';
+ if($('go'))$('go').onclick=function(){startReview()};
+}
+/* ---------- Review ---------- */
+var Q=[],cur=null,shown=false,done=0,total=0;
+function startReview(){Q=due().sort(function(a,b){return a.due-b.due}).map(function(c){return c.id});total=Q.length;done=0;go('review')}
+function find(id){for(var i=0;i<S.cards.length;i++)if(S.cards[i].id==id)return S.cards[i]}
+function nextIv(c,r){
+ if(r==0)return 0;
+ if(r==1)return Math.max(1,Math.round((c.iv||1)*1.2));
+ if(c.reps==0)return r==3?4:1;if(c.reps==1)return r==3?6:3;
+ return Math.max(c.iv+1,Math.round(c.iv*c.ease*(r==3?1.3:1)));
+}
+function lbl(d){return d==0?'10 min':d+' d'}
+function review(){
+ if(!Q.length){view.innerHTML=warn()+'<h1>Review</h1><div class="card"><div class="big">'+(total?'Done':'Nothing due')+'</div><div class="mut">'+(total?done+' cards reviewed. Come back tomorrow.':'No cards are due. Add cards or come back later.')+'</div></div>';return}
+ cur=find(Q[0]);shown=false;
+ if(!cur){Q.shift();return review()}
+ var h=warn()+'<div class="row sp"><h1>Review</h1><span class="mut">'+done+' / '+total+'</span></div><div class="prog"><i style="width:'+(total?done/total*100:0)+'%"></i></div>'+
+ '<div class="card" style="margin-top:12px"><span class="tag">'+esc(subj(cur.subj).name)+'</span><div class="q">'+esc(cur.q)+'</div>'+
+ '<textarea id="mine" placeholder="Write your answer from memory first..."></textarea><div style="margin-top:10px"><button class="p" id="rev">Show answer</button></div><div id="after"></div></div>';
+ view.innerHTML=h;$('rev').onclick=reveal;
+}
+function reveal(){
+ shown=true;var mine=$('mine').value.trim();$('rev').style.display='none';
+ var btns=[[0,'Again','r'],[1,'Hard','o'],[2,'Good','g'],[3,'Easy','b']].map(function(r){return'<button class="'+r[2]+'" data-r="'+r[0]+'" style="flex:1">'+r[1]+'<br><small>'+lbl(nextIv(cur,r[0]))+'</small></button>'}).join('');
+ $('after').innerHTML='<div class="ans">'+esc(cur.a)+'</div>'+(mine?'<div class="mut" style="margin-top:8px">You wrote: '+esc(mine)+'</div>':'')+'<div class="row" style="margin-top:12px;flex-wrap:nowrap">'+btns+'</div>';
+ Array.prototype.forEach.call($('after').querySelectorAll('button'),function(b){b.onclick=function(){rate(+b.dataset.r)}});
+}
+function rate(r){
+ var c=cur,iv=nextIv(c,r);Q.shift();
+ if(r==0){c.reps=0;c.ease=Math.max(1.3,c.ease-.2);c.due=Date.now()+10*60000;Q.push(c.id)}
+ else{S.xp+=[0,3,5,8][r];if(r==1)c.ease=Math.max(1.3,c.ease-.15);if(r==3)c.ease+=.15;c.reps++;c.iv=iv;c.due=mid(Date.now())+iv*DAY;done++}
+ var k=dkey(Date.now()),before=S.log[k]||0;S.log[k]=before+1;S.xp+=1;
+ if(before+1==S.goal)S.xp+=25,bonus='Daily goal reached! +25 XP';
+ save();review();
+ if(bonus){var m=document.createElement('div');m.className='warn';m.style.background='#14532d';m.style.color='#bbf7d0';m.textContent=bonus;view.insertBefore(m,view.firstChild);bonus=''}
+}
+var bonus='';
+/* ---------- Cards ---------- */
+var filt='';
+function cards(){
+ if(!S.subjects.length){view.innerHTML=warn()+'<h1>Cards</h1><div class="card">Add a subject first in the Study tab.</div>';return}
+ var list=S.cards.filter(function(c){return!filt||c.subj==filt}).slice().reverse().slice(0,60);
+ view.innerHTML=warn()+'<h1>Cards</h1><div class="card"><select id="cs" style="width:100%;margin-bottom:8px">'+opts()+'</select>'+
+ '<textarea id="cq" placeholder="Question / term"></textarea><textarea id="ca" placeholder="Answer" style="margin-top:8px"></textarea>'+
+ '<div class="row" style="margin-top:8px"><button class="p" id="add">Add card</button></div>'+
+ '<h2>Bulk add</h2><textarea id="bulk" placeholder="One per line:&#10;Question :: Answer"></textarea><div style="margin-top:8px"><button id="badd">Add all lines</button></div></div>'+
+ '<div class="row sp"><h2>Your cards ('+S.cards.length+')</h2><select id="cf"><option value="">All</option>'+opts(filt)+'</select></div><div class="card list">'+
+ (list.map(function(c){return'<div class="row sp"><div style="flex:1;min-width:0"><b>'+esc(c.q.slice(0,80))+'</b><div class="mut">'+esc(c.a.slice(0,80))+'</div></div><button data-d="'+c.id+'">Del</button></div>'}).join('')||'<div class="mut">No cards yet.</div>')+'</div>';
+ function mk(q,a,s){S.cards.push({id:uid(),subj:s,q:q,a:a,ease:2.5,iv:0,reps:0,due:0})}
+ $('add').onclick=function(){var q=$('cq').value.trim(),a=$('ca').value.trim();if(!q||!a)return;mk(q,a,$('cs').value);save();cards()};
+ $('badd').onclick=function(){$('bulk').value.split('\n').forEach(function(l){var p=l.split('::');if(p.length>1&&p[0].trim()&&p[1].trim())mk(p[0].trim(),p.slice(1).join('::').trim(),$('cs').value)});save();cards()};
+ $('cf').onchange=function(){filt=$('cf').value;cards()};
+ Array.prototype.forEach.call(view.querySelectorAll('button[data-d]'),function(b){b.onclick=function(){S.cards=S.cards.filter(function(c){return c.id!=b.dataset.d});save();cards()}});
+}
+/* ---------- Focus ---------- */
+var T={end:0,left:0,run:false,subj:'',iv:null,total:0};
+function fmt(ms){var s=Math.max(0,Math.ceil(ms/1000));return('0'+Math.floor(s/60)).slice(-2)+':'+('0'+s%60).slice(-2)}
+function focus(){
+ if(!T.run&&!T.left){T.left=S.focusMin*60000;T.total=S.focusMin}
+ view.innerHTML=warn()+'<h1>Focus</h1><div class="card"><div class="timer" id="tm">'+fmt(T.run?T.end-Date.now():T.left)+'</div>'+
+ '<div class="row" style="justify-content:center;margin-bottom:10px">'+[15,25,45,60].map(function(m){return'<button data-m="'+m+'"'+(S.focusMin==m?' class="p"':'')+'>'+m+'</button>'}).join('')+'</div>'+
+ '<select id="fs" style="width:100%;margin-bottom:10px"><option value="">No subject</option>'+opts(T.subj)+'</select>'+
+ '<div class="row"><button class="p" id="st" style="flex:1">'+(T.run?'Pause':'Start')+'</button><button id="rs">Reset</button></div>'+
+ '<p class="mut">Put the phone face down. Short sessions you finish beat long ones you quit.</p></div>';
+ $('fs').onchange=function(){T.subj=$('fs').value};
+ Array.prototype.forEach.call(view.querySelectorAll('button[data-m]'),function(b){b.onclick=function(){if(T.run)return;S.focusMin=+b.dataset.m;T.left=0;save();focus()}});
+ $('st').onclick=function(){if(T.run){T.left=T.end-Date.now();T.run=false;clearInterval(T.iv)}else{T.end=Date.now()+T.left;T.run=true;clearInterval(T.iv);T.iv=setInterval(tick,500)}focus()};
+ $('rs').onclick=function(){T.run=false;T.left=0;clearInterval(T.iv);focus()};
+}
+function tick(){
+ var l=T.end-Date.now();
+ if(l<=0){clearInterval(T.iv);T.run=false;T.left=0;S.sessions.push({t:Date.now(),min:T.total,subj:T.subj});S.xp+=T.total;save();try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
+  if(tab=='focus'){focus();var m=document.createElement('div');m.className='warn';m.style.background='#14532d';m.style.color='#bbf7d0';m.textContent='Session done. '+T.total+' minutes logged. Take a short break.';view.insertBefore(m,view.firstChild)}return}
+ if(tab=='focus'&&$('tm'))$('tm').textContent=fmt(l);
+}
+/* ---------- Study ---------- */
+function study(){
+ var sh=S.subjects.map(function(s){var cs=S.cards.filter(function(c){return c.subj==s.id}),mn=0;S.sessions.forEach(function(x){if(x.subj==s.id)mn+=x.min});
+  return'<div class="row sp"><div><b>'+esc(s.name)+'</b><div class="mut">'+cs.length+' cards, '+mn+' min focused</div></div><button data-ds="'+s.id+'">Del</button></div>'}).join('')||'<div class="mut">No subjects yet.</div>';
+ var eh=S.exams.slice().sort(function(a,b){return a.date-b.date}).map(function(e){var dl=Math.round((e.date-mid(Date.now()))/DAY);
+  return'<div class="row sp"><div><b>'+esc(e.name)+'</b><div class="mut">'+esc(subj(e.subj).name)+', '+new Date(e.date).toDateString()+' ('+(dl<0?'passed':dl+' d left')+')</div></div><button data-de="'+e.id+'">Del</button></div>'}).join('')||'<div class="mut">No exams yet.</div>';
+ view.innerHTML=warn()+'<h1>Study</h1><div class="card"><h2 style="margin-top:0">Subjects</h2><div class="list">'+sh+'</div>'+
+ '<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="sn" placeholder="New subject (e.g. Operating Systems)"/><button class="p" id="sa">Add</button></div></div>'+
+ '<div class="card"><h2 style="margin-top:0">Exams</h2><div class="list">'+eh+'</div>'+
+ (S.subjects.length?'<div style="margin-top:10px"><input id="en" placeholder="Exam name"/><div class="row" style="margin-top:8px;flex-wrap:nowrap"><select id="es" style="flex:1">'+opts()+'</select><input id="ed" type="date" style="flex:1"/></div><div style="margin-top:8px"><button class="p" id="ea">Add exam</button></div></div>':'<div class="mut" style="margin-top:8px">Add a subject first.</div>')+'</div>'+
+ '<div class="card"><h2 style="margin-top:0">Backup</h2><div class="mut">Copy this text somewhere safe, or paste a saved backup and restore.</div><textarea id="bk"></textarea><div class="row" style="margin-top:8px"><button id="ex">Fill with my data</button><button id="im">Restore from text</button></div></div>';
+ $('sa').onclick=function(){var n=$('sn').value.trim();if(!n)return;S.subjects.push({id:uid(),name:n});save();study()};
+ if($('ea'))$('ea').onclick=function(){var n=$('en').value.trim(),d=$('ed').value;if(!n||!d)return;var p=d.split('-');S.exams.push({id:uid(),name:n,subj:$('es').value,date:new Date(+p[0],p[1]-1,+p[2]).getTime()});save();study()};
+ Array.prototype.forEach.call(view.querySelectorAll('button[data-ds]'),function(b){b.onclick=function(){if(!confirm('Delete this subject and its cards?'))return;S.subjects=S.subjects.filter(function(s){return s.id!=b.dataset.ds});S.cards=S.cards.filter(function(c){return c.subj!=b.dataset.ds});S.exams=S.exams.filter(function(e){return e.subj!=b.dataset.ds});save();study()}});
+ Array.prototype.forEach.call(view.querySelectorAll('button[data-de]'),function(b){b.onclick=function(){S.exams=S.exams.filter(function(e){return e.id!=b.dataset.de});save();study()}});
+ $('ex').onclick=function(){$('bk').value=JSON.stringify(S)};
+ $('im').onclick=function(){try{var o=JSON.parse($('bk').value);if(!o.cards)throw 0;S=Object.assign({subjects:[],exams:[],cards:[],sessions:[],focusMin:25,xp:0,log:{},goal:20,seeded:1},o);save();study()}catch(e){alert('That text is not a valid backup.')}};
+}
+function render(){({today:today,review:review,cards:cards,focus:focus,study:study})[tab]();window.scrollTo(0,0)}
+seed();go('today');
+})();
+</script></body></html>
