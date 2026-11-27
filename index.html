@@ -102,7 +102,7 @@ function review(){
 function reveal(){
  shown=true;var mine=$('mine').value.trim();$('rev').style.display='none';
  var btns=[[0,'Again','r'],[1,'Hard','o'],[2,'Good','g'],[3,'Easy','b']].map(function(r){return'<button class="'+r[2]+'" data-r="'+r[0]+'" style="flex:1">'+r[1]+'<br><small>'+lbl(nextIv(cur,r[0]))+'</small></button>'}).join('');
- $('after').innerHTML='<div class="ans">'+esc(cur.a)+'</div>'+(mine?'<div class="mut" style="margin-top:8px">You wrote: '+esc(mine)+'</div>':'')+'<div class="row" style="margin-top:12px;flex-wrap:nowrap">'+btns+'</div>';
+ $('after').innerHTML='<div class="ans">'+esc(cur.a)+'</div>'+(mine?'<div class="mut" style="margin-top:8px">You wrote: '+esc(mine)+(mine.toLowerCase()==cur.a.split('\n')[0].trim().toLowerCase()?' <b style="color:#22c55e">(exact match)</b>':'')+'</div>':'')+'<div class="row" style="margin-top:12px;flex-wrap:nowrap">'+btns+'</div>';
  Array.prototype.forEach.call($('after').querySelectorAll('button'),function(b){b.onclick=function(){rate(+b.dataset.r)}});
 }
 function rate(r){
@@ -122,13 +122,32 @@ function cards(){
  var list=S.cards.filter(function(c){return!filt||c.subj==filt}).slice().reverse().slice(0,60);
  view.innerHTML=warn()+'<h1>Cards</h1><div class="card"><select id="cs" style="width:100%;margin-bottom:8px">'+opts()+'</select>'+
  '<textarea id="cq" placeholder="Question / term"></textarea><textarea id="ca" placeholder="Answer" style="margin-top:8px"></textarea>'+
- '<div class="row" style="margin-top:8px"><button class="p" id="add">Add card</button></div>'+
- '<h2>Bulk add</h2><textarea id="bulk" placeholder="One per line:&#10;Question :: Answer"></textarea><div style="margin-top:8px"><button id="badd">Add all lines</button></div></div>'+
+ '<label class="mut row" style="margin-top:6px;gap:6px"><input type="checkbox" id="rv" style="width:auto"/> Also test the reverse (answer to question), good for words</label>'+
+ '<div class="row" style="margin-top:8px"><button class="p" id="add">Add card</button></div></div>'+
+ '<div class="card"><h2 style="margin-top:0">Book quote</h2><textarea id="qt" placeholder="Paste the quote"></textarea><input id="qa" placeholder="Author" style="margin-top:8px"/><input id="qb" placeholder="Book (optional)" style="margin-top:8px"/>'+
+ '<div class="mut" style="margin-top:6px">Makes two cards: fill the missing word, and who said it.</div><div style="margin-top:8px"><button class="p" id="qadd">Add quote</button></div></div>'+
+ '<div class="card"><h2 style="margin-top:0">Import</h2><div class="mut">Paste lines or load a CSV/text file. Separators: ::  or tab, semicolon, comma. Quoted CSV fields work. Duplicates are skipped.</div><textarea id="bulk" placeholder="hola :: hello&#10;danke, thank you"></textarea>'+
+ '<div class="row" style="margin-top:8px"><button id="badd">Import</button><input type="file" id="fl" accept=".csv,.txt,.tsv,text/plain,text/csv" style="width:auto;flex:1"/></div><div id="imsg" class="mut" style="margin-top:6px"></div></div>'+
  '<div class="row sp"><h2>Your cards ('+S.cards.length+')</h2><select id="cf"><option value="">All</option>'+opts(filt)+'</select></div><div class="card list">'+
  (list.map(function(c){return'<div class="row sp"><div style="flex:1;min-width:0"><b>'+esc(c.q.slice(0,80))+'</b><div class="mut">'+esc(c.a.slice(0,80))+'</div></div><button data-d="'+c.id+'">Del</button></div>'}).join('')||'<div class="mut">No cards yet.</div>')+'</div>';
  function mk(q,a,s){S.cards.push({id:uid(),subj:s,q:q,a:a,ease:2.5,iv:0,reps:0,due:0})}
- $('add').onclick=function(){var q=$('cq').value.trim(),a=$('ca').value.trim();if(!q||!a)return;mk(q,a,$('cs').value);save();cards()};
- $('badd').onclick=function(){$('bulk').value.split('\n').forEach(function(l){var p=l.split('::');if(p.length>1&&p[0].trim()&&p[1].trim())mk(p[0].trim(),p.slice(1).join('::').trim(),$('cs').value)});save();cards()};
+ function has(q,sj){return S.cards.some(function(c){return c.q==q&&c.subj==sj})}
+ $('add').onclick=function(){var q=$('cq').value.trim(),a=$('ca').value.trim(),sj=$('cs').value;if(!q||!a)return;mk(q,a,sj);if($('rv').checked)mk(a,q,sj);save();cards()};
+ $('qadd').onclick=function(){var q=$('qt').value.trim().replace(/\s+/g,' '),au=$('qa').value.trim(),bk=$('qb').value.trim(),sj=$('cs').value;if(!q)return;
+  var ws=q.split(' '),bi=-1,bl=0;ws.forEach(function(w,i){var c=w.replace(/[^\w\u00C0-\u024F\u0600-\u06FF']/g,'');if(c.length>bl&&c.length>=4&&i>0){bl=c.length;bi=i}});
+  if(bi<0)bi=ws.length-1;var miss=ws[bi].replace(/^[^\w\u00C0-\u024F\u0600-\u06FF]+|[^\w\u00C0-\u024F\u0600-\u06FF]+$/g,'');
+  var cl=ws.slice();cl[bi]=ws[bi].replace(miss,'_____');
+  mk('Fill the missing word:\n'+cl.join(' '),miss+'\n\nFull quote: '+q+(au?'\n- '+au:'')+(bk?', '+bk:''),sj);
+  if(au)mk('Who said this?\n"'+q+'"',au+(bk?'\nBook: '+bk:''),sj);
+  save();cards()};
+ function parseRows(t){var rows=[];t.split(/\r?\n/).forEach(function(l){if(!l.trim())return;var p;
+  if(l.indexOf('::')>=0){var i=l.indexOf('::');p=[l.slice(0,i),l.slice(i+2)]}
+  else{var d=l.indexOf('\t')>=0?'\t':(l.indexOf(';')>=0?';':',');p=[];var cur='',inq=false;
+   for(var i=0;i<l.length;i++){var ch=l[i];if(ch=='"'){if(inq&&l[i+1]=='"'){cur+='"';i++}else inq=!inq}else if(ch==d&&!inq&&p.length<1){p.push(cur);cur=''}else cur+=ch}p.push(cur)}
+  if(p.length>1&&p[0].trim()&&p[1].trim())rows.push([p[0].trim(),p[1].trim()])});return rows}
+ function doImport(t){var rows=parseRows(t),n=0,sk=0,sj=$('cs').value;rows.forEach(function(r){if(has(r[0],sj)){sk++;return}mk(r[0],r[1],sj);n++});save();cards();$('imsg').textContent='Imported '+n+' cards'+(sk?', skipped '+sk+' duplicates':'')+(rows.length?'':'. No valid lines found: use question :: answer')+'.'}
+ $('badd').onclick=function(){doImport($('bulk').value)};
+ $('fl').onchange=function(){var f=$('fl').files[0];if(!f)return;var r=new FileReader();r.onload=function(){doImport(String(r.result))};r.readAsText(f)};
  $('cf').onchange=function(){filt=$('cf').value;cards()};
  Array.prototype.forEach.call(view.querySelectorAll('button[data-d]'),function(b){b.onclick=function(){S.cards=S.cards.filter(function(c){return c.id!=b.dataset.d});save();cards()}});
 }
